@@ -165,7 +165,9 @@ function renderDriverLocationMap() {
       .addTo(fleetLocationMap);
   }
 
-  const locations = Object.entries(fleetDriverLocations).filter(([, location]) => {
+  const selectedDriverId = mapElement.dataset.driverId;
+  const locations = Object.entries(fleetDriverLocations).filter(([driverId, location]) => {
+    if (selectedDriverId && driverId !== selectedDriverId) return false;
     const latitude = Number(location.latitude);
     const longitude = Number(location.longitude);
     return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
@@ -223,13 +225,23 @@ function renderDriverLocationMap() {
     }
   });
 
-  if (!fleetLocationMapHasFit && coordinates.length > 0) {
+  if (selectedDriverId && coordinates.length > 0) {
+    if (!fleetLocationMapHasFit || !fleetLocationMap.getBounds().contains(coordinates[0])) {
+      fleetLocationMap.setView(
+        coordinates[0],
+        fleetLocationMapHasFit ? Math.max(fleetLocationMap.getZoom(), 13) : 13,
+      );
+    }
+    fleetLocationMapHasFit = true;
+  } else if (!fleetLocationMapHasFit && coordinates.length > 0) {
     if (coordinates.length === 1) {
       fleetLocationMap.setView(coordinates[0], 13);
     } else {
       fleetLocationMap.fitBounds(coordinates, { padding: [28, 28], maxZoom: 12 });
     }
     fleetLocationMapHasFit = true;
+  } else if (coordinates.length === 0) {
+    fleetLocationMapHasFit = false;
   }
 
   fleetLocationLiveCount = liveCount;

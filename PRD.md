@@ -88,7 +88,7 @@ The dashboard gives the owner a summary of:
 - Overdue maintenance items.
 - A six-month, all-cars earnings-versus-expenses chart.
 
-The dashboard provides shortcuts into fleet, driver, and trip management. Current-trip entries can link to trip details and offer a phone-call link when a driver's phone number is available. The location map refreshes from the fleet's secure location records, shows timestamps and ongoing-trip details, and distinguishes live positions from last-known positions.
+The dashboard provides shortcuts into fleet, driver, and trip management. Current-trip entries can link to trip details and offer a phone-call link when a driver's phone number is available. The location map refreshes from the fleet's secure location records, shows timestamps and ongoing-trip details, and distinguishes live positions from last-known positions. Selecting a Driver opens their profile with a map centered on that Driver's location.
 
 ### 4.3 Fleet and vehicle records
 

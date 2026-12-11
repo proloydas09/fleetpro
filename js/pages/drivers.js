@@ -116,6 +116,17 @@ function renderDriverDetailContent(driverId) {
         <div data-driver-location="${escapeHtml(driver.id)}" style="margin-top:10px;">${renderDriverLocation(driver.id)}</div>
       </div>
 
+      <div class="section-header">
+        <div class="section-title">Driver Location</div>
+      </div>
+      <div class="driver-location-map-card">
+        <div id="driver-location-map" class="driver-location-map" data-driver-id="${escapeHtml(driver.id)}"
+          role="region" aria-label="Map showing ${escapeHtml(driver.name)}'s location"></div>
+        <p id="driver-location-map-status" class="driver-location-map-status" role="status" aria-live="polite">
+          Loading Driver position…
+        </p>
+      </div>
+
       <!-- Stats -->
       <div class="car-detail-stats">
         <div class="stat-card blue">
@@ -245,6 +256,7 @@ function renderDriverDetailContent(driverId) {
   `;
   document.getElementById('page-container').innerHTML = html;
   scrollToTop();
+  renderDriverLocationMap();
 }
 
 function showDriverPasswordModal(driverId) {
