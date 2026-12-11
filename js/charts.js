@@ -4,6 +4,15 @@
 
 const chartRegistry = new Map();
 
+function getChartCanvasWidth(canvas) {
+  const parent = canvas.parentElement;
+  if (!parent) return 320;
+
+  const styles = getComputedStyle(parent);
+  const horizontalPadding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+  return Math.max(0, parent.clientWidth - horizontalPadding) || 320;
+}
+
 function formatChartAxisValue(value, maxValue) {
   const unit = maxValue >= 1000 ? 1000 : 1;
   const tickStep = maxValue / 4 / unit;
@@ -31,8 +40,7 @@ function drawBarChart(canvasId, labels, datasets, options = {}) {
   const ctx = canvas.getContext('2d');
   const theme = getComputedStyle(document.documentElement);
   const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.parentElement.getBoundingClientRect();
-  const W = rect.width || 320;
+  const W = getChartCanvasWidth(canvas);
   const H = options.height || 180;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
@@ -128,8 +136,7 @@ function drawLineChart(canvasId, labels, datasets, options = {}) {
   const ctx = canvas.getContext('2d');
   const theme = getComputedStyle(document.documentElement);
   const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.parentElement.getBoundingClientRect();
-  const W = rect.width || 320;
+  const W = getChartCanvasWidth(canvas);
   const H = options.height || 180;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
