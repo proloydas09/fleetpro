@@ -84,11 +84,11 @@ The dashboard gives the owner a summary of:
 
 - Total fleet earnings, expenses, and derived net profit.
 - Registered cars, active drivers, and total trips.
-- Current/in-progress trips, recent trips, and per-car profit summaries.
+- Current/in-progress trips, recent trips, per-car profit summaries, and an in-app map of live and last-known Driver positions.
 - Overdue maintenance items.
 - A six-month, all-cars earnings-versus-expenses chart.
 
-The dashboard provides shortcuts into fleet, driver, and trip management. Current-trip entries can link to trip details and offer a phone-call link when a driver's phone number is available.
+The dashboard provides shortcuts into fleet, driver, and trip management. Current-trip entries can link to trip details and offer a phone-call link when a driver's phone number is available. The location map refreshes from the fleet's secure location records, shows timestamps and ongoing-trip details, and distinguishes live positions from last-known positions.
 
 ### 4.3 Fleet and vehicle records
 
@@ -149,7 +149,7 @@ Trip form assignment behavior:
 
 Customer Aadhaar uploads use the private `trip-customer-aadhaar` Supabase Storage bucket. The bucket accepts JPEG, PNG, WebP, or PDF files up to 5 MB. Storage policies restrict read, upload, and delete operations to the authenticated Admin’s folder. Drivers cannot upload or view customer Aadhaar documents. The Aadhaar number and file are optional Admin trip fields.
 
-**Location limitation:** A trip may be marked current/in progress, but the application does not provide live GPS tracking or live driver location.
+Drivers are prompted for browser location permission after sign-in. While signed in and the app is open, their device shares location updates; the Admin dashboard displays live and last-known Driver positions in an in-app OpenStreetMap view and refreshes the map every 30 seconds. Sharing requires HTTPS (or localhost) and permission from the Driver. Location is not collected in the background after signing out or closing the app.
 
 ### 4.6 Expenses and approvals
 

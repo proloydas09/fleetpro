@@ -661,6 +661,48 @@
   border-radius: 8px;
 }
 
+.driver-location-map-card {
+  margin: 0 20px 20px;
+  padding: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+}
+
+.driver-location-map {
+  width: 100%;
+  height: 280px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-secondary);
+}
+
+.driver-location-map-status {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.driver-location-map-status[data-state="error"] { color: var(--accent-red); }
+.driver-location-map-status[data-state="connected"] { color: var(--accent-green); }
+.driver-location-label { font-size: 12px; font-weight: 600; }
+.driver-location-label.live { color: var(--accent-green); }
+.driver-location-label.stale { color: var(--text-muted); }
+
+.driver-map-marker {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+}
+
+.driver-map-marker.live { background: #10b981; }
+.driver-map-marker.stale { background: #64748b; }
+.driver-map-popup { line-height: 1.5; }
+.driver-map-trip { margin-top: 4px; }
+
 /* ---- DOCUMENT CARD ---- */
 .doc-card {
   display: flex;

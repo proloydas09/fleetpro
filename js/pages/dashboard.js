@@ -169,6 +169,16 @@ function renderDashboard() {
         ${currentTrips.length ? '<div style="font-size:12px;color:var(--text-muted);margin-bottom:16px;">Driver locations refresh every 30 seconds. Drivers must be signed in and allow location access.</div>' : ''}
       </div>
 
+      <div class="section-header">
+        <div class="section-title">Driver Locations</div>
+      </div>
+      <div class="driver-location-map-card">
+        <div id="driver-location-map" class="driver-location-map" role="region" aria-label="Map of Driver locations"></div>
+        <p id="driver-location-map-status" class="driver-location-map-status" role="status" aria-live="polite">
+          Loading Driver positions…
+        </p>
+      </div>
+
       <!-- Earnings Chart -->
       <div class="section-header">
         <div class="section-title">Earnings Overview</div>
@@ -248,5 +258,6 @@ function renderDashboard() {
         colorBot: 'rgba(239,68,68,0.3)'
       }
     ], { height: 180, legend: true });
+    renderDriverLocationMap();
   }, 100);
 }

@@ -22,6 +22,14 @@ let fleetLocationWriteTimer = null;
 let fleetLocationWriteInProgress = false;
 let fleetPendingLocation = null;
 let fleetLastLocationWriteAt = 0;
+let fleetLocationMap = null;
+let fleetLocationMapElement = null;
+let fleetLocationMapHasFit = false;
+let fleetLocationTilesFailed = false;
+let fleetLocationLoadError = '';
+let fleetLocationLiveCount = 0;
+let fleetLocationCount = 0;
+const fleetLocationMarkers = new Map();
 const fleetProxyCache = new WeakMap();
 
 function isBackendConfigured() {
@@ -51,6 +59,18 @@ function getDriverLocation(driverId) {
   return fleetDriverLocations[driverId] || null;
 }
 
+function isDriverLocationLive(location) {
+  const ageMs = Date.now() - Date.parse(location.recorded_at);
+  return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 2 * 60 * 1000;
+}
+
+function formatDriverLocationTime(location) {
+  const recordedAt = new Date(location.recorded_at);
+  return Number.isFinite(recordedAt.getTime())
+    ? recordedAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Time unavailable';
+}
+
 function renderDriverLocation(driverId) {
   const location = getDriverLocation(driverId);
   if (!location) {
@@ -64,21 +84,160 @@ function renderDriverLocation(driverId) {
     return '<span style="font-size:11px;color:var(--text-muted);">Location data is invalid</span>';
   }
 
-  const recordedAt = new Date(location.recorded_at);
-  const ageMs = Date.now() - recordedAt.getTime();
-  const isLive = Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 2 * 60 * 1000;
-  const timeLabel = Number.isFinite(recordedAt.getTime())
-    ? recordedAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-    : 'Time unavailable';
-  const mapUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+  const isLive = isDriverLocationLive(location);
+  const timeLabel = formatDriverLocationTime(location);
   return `
-    <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
-      onclick="event.stopPropagation()"
-      style="font-size:12px;color:var(--accent-blue);text-decoration:none;font-weight:600;">
-      ${isLive ? '● Live location' : 'Last location'} ↗
-    </a>
+    <span class="driver-location-label ${isLive ? 'live' : 'stale'}">
+      ${isLive ? '● Live location' : 'Last known location'}
+    </span>
     <span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">${escapeHtml(timeLabel)}</span>
   `;
+}
+
+function setDriverLocationMapStatus(message, state = '') {
+  const status = document.getElementById('driver-location-map-status');
+  if (!status) return;
+  status.textContent = message;
+  status.dataset.state = state;
+}
+
+function updateDriverLocationMapStatus(liveCount, locationCount) {
+  if (fleetLocationLoadError) {
+    setDriverLocationMapStatus(`Could not load Driver positions: ${fleetLocationLoadError}`, 'error');
+  } else if (fleetLocationTilesFailed) {
+    setDriverLocationMapStatus('Map tiles could not load. Check your connection and try again.', 'error');
+  } else if (locationCount === 0) {
+    setDriverLocationMapStatus(
+      'Waiting for a Driver to sign in, allow location access, and share their first GPS fix.'
+    );
+  } else if (liveCount === 0) {
+    setDriverLocationMapStatus(
+      'No Drivers are currently sharing. Last known positions and timestamps remain on the map.'
+    );
+  } else {
+    setDriverLocationMapStatus(
+      `${liveCount} Driver${liveCount === 1 ? '' : 's'} currently sharing. Positions refresh every 30 seconds.`,
+      'connected',
+    );
+  }
+}
+
+function clearDriverLocationMap() {
+  if (fleetLocationMap) fleetLocationMap.remove();
+  fleetLocationMap = null;
+  fleetLocationMapElement = null;
+  fleetLocationMapHasFit = false;
+  fleetLocationTilesFailed = false;
+  fleetLocationLiveCount = 0;
+  fleetLocationCount = 0;
+  fleetLocationMarkers.clear();
+}
+
+function renderDriverLocationMap() {
+  const mapElement = document.getElementById('driver-location-map');
+  if (!isFleetAdmin() || !mapElement) {
+    if (fleetLocationMap) clearDriverLocationMap();
+    return;
+  }
+
+  if (!window.L) {
+    setDriverLocationMapStatus('The in-app map could not load. Check your connection and reload the app.', 'error');
+    return;
+  }
+
+  if (fleetLocationMapElement !== mapElement) {
+    if (fleetLocationMap) clearDriverLocationMap();
+    fleetLocationMap = window.L.map(mapElement, { scrollWheelZoom: false })
+      .setView([20.5937, 78.9629], 5);
+    fleetLocationMapElement = mapElement;
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    })
+      .on('tileerror', () => {
+        fleetLocationTilesFailed = true;
+        updateDriverLocationMapStatus(fleetLocationLiveCount, fleetLocationCount);
+      })
+      .on('load', () => {
+        fleetLocationTilesFailed = false;
+        updateDriverLocationMapStatus(fleetLocationLiveCount, fleetLocationCount);
+      })
+      .addTo(fleetLocationMap);
+  }
+
+  const locations = Object.entries(fleetDriverLocations).filter(([, location]) => {
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+    return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+      Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+  });
+  const visibleDriverIds = new Set();
+  const coordinates = [];
+  let liveCount = 0;
+
+  locations.forEach(([driverId, location]) => {
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+    const isLive = isDriverLocationLive(location);
+    const driver = DB.drivers.find(item => String(item.id) === driverId);
+    const currentTrip = DB.trips.find(trip =>
+      trip.status === 'current' && String(trip.driverId) === driverId
+    );
+    const name = driver?.name || 'Driver';
+    const timeLabel = formatDriverLocationTime(location);
+    const markerIcon = window.L.divIcon({
+      className: '',
+      html: `<span class="driver-map-marker ${isLive ? 'live' : 'stale'}" aria-hidden="true"></span>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
+    });
+    const popup = `
+      <div class="driver-map-popup">
+        <strong>${escapeHtml(name)}</strong>
+        <div>${isLive ? 'Live location' : 'Last known location'} · ${escapeHtml(timeLabel)}</div>
+        ${currentTrip
+          ? `<div class="driver-map-trip">Current trip: ${escapeHtml(currentTrip.from)} → ${escapeHtml(currentTrip.to)}</div>`
+          : ''}
+      </div>
+    `;
+
+    let marker = fleetLocationMarkers.get(driverId);
+    if (!marker) {
+      marker = window.L.marker([latitude, longitude], { icon: markerIcon, title: name })
+        .addTo(fleetLocationMap);
+      fleetLocationMarkers.set(driverId, marker);
+    } else {
+      marker.setLatLng([latitude, longitude]);
+      marker.setIcon(markerIcon);
+    }
+    marker.bindPopup(popup);
+    visibleDriverIds.add(driverId);
+    coordinates.push([latitude, longitude]);
+    if (isLive) liveCount++;
+  });
+
+  fleetLocationMarkers.forEach((marker, driverId) => {
+    if (!visibleDriverIds.has(driverId)) {
+      fleetLocationMap.removeLayer(marker);
+      fleetLocationMarkers.delete(driverId);
+    }
+  });
+
+  if (!fleetLocationMapHasFit && coordinates.length > 0) {
+    if (coordinates.length === 1) {
+      fleetLocationMap.setView(coordinates[0], 13);
+    } else {
+      fleetLocationMap.fitBounds(coordinates, { padding: [28, 28], maxZoom: 12 });
+    }
+    fleetLocationMapHasFit = true;
+  }
+
+  fleetLocationLiveCount = liveCount;
+  fleetLocationCount = locations.length;
+  updateDriverLocationMapStatus(liveCount, locations.length);
+  requestAnimationFrame(() => {
+    if (fleetLocationMap && mapElement.isConnected) fleetLocationMap.invalidateSize();
+  });
 }
 
 function stopDriverLocationTracking() {
@@ -104,8 +263,13 @@ async function refreshDriverLocations() {
     .from('driver_locations')
     .select('driver_id, latitude, longitude, accuracy, recorded_at')
     .eq('owner_id', fleetOwnerId);
-  if (error) throw error;
+  if (error) {
+    fleetLocationLoadError = error.message;
+    renderDriverLocationMap();
+    throw error;
+  }
 
+  fleetLocationLoadError = '';
   fleetDriverLocations = (data || []).reduce((locations, location) => {
     locations[location.driver_id] = location;
     return locations;
@@ -113,6 +277,7 @@ async function refreshDriverLocations() {
   document.querySelectorAll('[data-driver-location]').forEach(element => {
     element.innerHTML = renderDriverLocation(element.dataset.driverLocation);
   });
+  renderDriverLocationMap();
 }
 
 function startDriverLocationPolling() {
