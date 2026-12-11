@@ -84,6 +84,8 @@ Ten-digit Indian mobile numbers are treated as `+91`; other numbers should be en
 
 Drivers receive only their assigned car, their own trips, and their own expenses. After sign-in, the browser asks Drivers for location permission and shares their location while they remain signed in; a role-checked database function writes the location, and only the Driver's fleet Admin can read it. The Admin dashboard shows an in-app OpenStreetMap view with live and last-known Driver positions, timestamps, and ongoing-trip details; selecting a Driver opens their profile with a map centered on their location. Positions refresh every 30 seconds. Location sharing requires HTTPS (or localhost) and an explicit browser/device permission. Browser geolocation runs only while the app is open; it is not background tracking after closing the app or signing out. Driver trips update fleet earnings; Driver expenses are submitted as pending for Admin review. The Edge Function must be deployed before Admins can create Driver accounts or set/reset passwords.
 
+The Admin-only **Documents** tab groups Driver-uploaded odometer photos by Driver and trip, and shows Driver-submitted expense receipts under each Driver. It also retains the existing vehicle/Driver document expiry overview.
+
 ## 6. Deploy to GitHub Pages
 
 1. Push the repository, including `js/backend-config.js` with the public Supabase URL and publishable key, to GitHub. Never commit a service-role key or database password.

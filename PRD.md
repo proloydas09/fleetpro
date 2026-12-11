@@ -169,7 +169,9 @@ Expenses entered directly by the owner are automatically approved. Pending expen
 
 ### 4.7 Documents and renewals
 
-The documents page gathers dated vehicle and driver documents into an expiry overview. It groups expired or soon-to-expire records for attention and identifies valid records.
+The Admin-only Documents tab gathers Driver uploads and dated vehicle/driver records. Driver odometer photos are grouped by Driver and trip; Driver-submitted expense receipts appear under the submitting Driver. Only the authenticated fleet Admin can access this page and its uploaded-document previews. Customer Aadhaar uploads remain in their separate private Admin-only workflow.
+
+The expiry overview groups expired or soon-to-expire records for attention and identifies valid records.
 
 - A document is treated as expired when its expiry date is before today.
 - A document expiring within 30 days is marked for renewal.

@@ -703,6 +703,100 @@
 .driver-map-popup { line-height: 1.5; }
 .driver-map-trip { margin-top: 4px; }
 
+.driver-documents-note {
+  margin: -6px 20px 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.driver-document-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 20px 20px;
+}
+
+.driver-document-group {
+  overflow: hidden;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+}
+
+.driver-document-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.driver-document-group summary span:last-child {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.driver-document-group-content {
+  padding: 0 14px 14px;
+}
+
+.driver-document-subtitle {
+  margin: 12px 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.driver-upload-trip,
+.driver-upload-expense {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.driver-upload-trip-heading,
+.driver-upload-expense > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.driver-upload-trip-heading strong,
+.driver-upload-expense strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.driver-upload-trip-heading span,
+.driver-upload-expense span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.driver-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.driver-document-empty {
+  padding: 12px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
 /* ---- DOCUMENT CARD ---- */
 .doc-card {
   display: flex;

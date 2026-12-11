@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles/main.css?v=20261112c" />
-  <link rel="stylesheet" href="styles/components.css?v=20261211d" />
+  <link rel="stylesheet" href="styles/components.css?v=20261211e" />
   <link rel="stylesheet" href="styles/pages.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
@@ -300,6 +300,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>Trips</span>
         </button>
+        <button class="nav-item admin-only" id="nav-documents" onclick="showPage('documents')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v6h5M9 13h8M9 17h8"/></svg>
+          <span>Documents</span>
+        </button>
         <button class="nav-item admin-only" id="nav-reports" onclick="showPage('reports')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           <span>Reports</span>
@@ -333,8 +337,8 @@
   <script src="js/pages/trips.js?v=20261112a"></script>
   <script src="js/pages/reports.js"></script>
   <script src="js/pages/expenses.js?v=20261111r"></script>
-  <script src="js/pages/documents.js"></script>
+  <script src="js/pages/documents.js?v=20261211a"></script>
   <script src="js/pages/profile.js?v=20261110c"></script>
-  <script src="js/app.js?v=20261111r"></script>
+  <script src="js/app.js?v=20261211a"></script>
 </body>
 </html>

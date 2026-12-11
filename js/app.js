@@ -42,14 +42,13 @@ function showPage(pageId) {
 }
 
 function _updateHeader(pageId) {
-  const detailPages = ['expenses', 'documents', 'profile'];
+  const detailPages = ['expenses', 'profile'];
   const brand = document.getElementById('header-brand');
   const titleEl = document.getElementById('page-title');
   const backBtn = document.getElementById('back-btn');
 
   const titles = {
     expenses: isFleetDriver() ? '💸 My Expenses' : '💸 Expenses & Approvals',
-    documents: '📋 Documents',
     profile: '👤 My Profile',
   };
 
@@ -71,6 +70,7 @@ function _updateNavBar(pageId) {
     fleet: 'nav-fleet',
     drivers: 'nav-drivers',
     trips: 'nav-trips',
+    documents: 'nav-documents',
     reports: 'nav-reports',
     expenses: 'nav-expenses',
   };
