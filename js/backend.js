@@ -37,6 +37,16 @@ function isFleetDriver() {
   return fleetRole === 'driver';
 }
 
+function formatFleetSignInError(error) {
+  const message = error instanceof Error
+    ? error.message
+    : (error?.message || String(error || 'Unknown error'));
+  if (/failed to fetch|networkerror|network request failed|load failed/i.test(message)) {
+    return 'Could not reach the Supabase project. Check your internet connection and confirm that the Project URL and publishable key in js/backend-config.js belong to an active project.';
+  }
+  return `Sign-in failed: ${message}`;
+}
+
 function getDriverLocation(driverId) {
   return fleetDriverLocations[driverId] || null;
 }
@@ -203,9 +213,11 @@ function setConnectionStatus(message, state = '') {
 
 function showAuthScreen(message = '') {
   document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('subscription-screen').classList.add('hidden');
   document.getElementById('auth-screen').classList.remove('hidden');
   document.getElementById('auth-login-form').classList.remove('hidden');
   document.getElementById('auth-driver-form').classList.add('hidden');
+  document.getElementById('auth-signup-form').classList.add('hidden');
   document.getElementById('auth-password-form').classList.add('hidden');
   document.getElementById('auth-mode-toggle').classList.remove('hidden');
   resetDriverSignInForm();
@@ -215,12 +227,94 @@ function showAuthScreen(message = '') {
   setPasswordMessage('');
 }
 
+function showOwnerSignup() {
+  document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('auth-login-form').classList.add('hidden');
+  document.getElementById('auth-driver-form').classList.add('hidden');
+  document.getElementById('auth-password-form').classList.add('hidden');
+  document.getElementById('auth-mode-toggle').classList.add('hidden');
+  document.getElementById('auth-signup-form').classList.remove('hidden');
+  setSignupMessage('');
+}
+
+function setSignupMessage(message, isError = false) {
+  const element = document.getElementById('auth-signup-message');
+  if (!element) return;
+  element.textContent = message;
+  element.classList.toggle('error', isError);
+}
+
+function setSubscriptionMessage(message, isError = false) {
+  const element = document.getElementById('subscription-message');
+  if (!element) return;
+  element.textContent = message;
+  element.classList.toggle('error', isError);
+}
+
+function showSubscriptionScreen(subscription) {
+  document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('subscription-screen').classList.remove('hidden');
+  const status = document.getElementById('subscription-status');
+  const details = document.getElementById('subscription-details');
+  const checkout = document.getElementById('subscription-checkout');
+  const intervalSelect = document.getElementById('subscription-interval');
+  const config = window.FLEETPRO_SUBSCRIPTION_CONFIG || {};
+  const isPriceConfigured = value => Number.isSafeInteger(value) && value > 0;
+  const formatPrice = (value, period) => isPriceConfigured(value)
+    ? `${new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: config.currency || 'INR',
+    }).format(value / 100)} / ${period}`
+    : 'Price to be configured';
+  intervalSelect.options[0].textContent = `Monthly — ${formatPrice(config.monthlyPricePaise, 'month')}`;
+  intervalSelect.options[1].textContent = `Annual — ${formatPrice(config.annualPricePaise, 'year')}`;
+
+  if (isFleetDriver()) {
+    status.textContent = 'Your fleet subscription is inactive';
+    details.textContent = 'Please contact your fleet owner to renew the business subscription.';
+    intervalSelect.closest('.form-group').classList.add('hidden');
+    checkout.classList.add('hidden');
+    document.getElementById('subscription-message').classList.add('hidden');
+    return;
+  }
+
+  intervalSelect.closest('.form-group').classList.remove('hidden');
+  checkout.classList.remove('hidden');
+  document.getElementById('subscription-message').classList.remove('hidden');
+  if (subscription.status === 'trialing') {
+    status.textContent = 'Your 14-day free trial has ended';
+    const trialEndsAt = Date.parse(subscription.trial_ends_at);
+    const trialEndLabel = Number.isFinite(trialEndsAt)
+      ? new Date(trialEndsAt).toLocaleDateString('en-IN')
+      : 'an earlier date';
+    details.textContent = `Your trial ended ${trialEndLabel}. Subscribe to restore access to your business workspace.`;
+  } else if (subscription.status === 'pending' && subscription.plan_interval) {
+    intervalSelect.value = subscription.plan_interval;
+    status.textContent = 'Your subscription payment is pending';
+    details.textContent = `Continue the existing ${subscription.plan_interval} Razorpay checkout, then refresh this page after payment.`;
+  } else {
+    status.textContent = 'A subscription is required to access this fleet';
+    details.textContent = 'Your fleet data remains private. Subscribe to restore access to your business workspace.';
+  }
+
+  checkout.disabled = !isPriceConfigured(config.monthlyPricePaise) ||
+    !isPriceConfigured(config.annualPricePaise);
+  setSubscriptionMessage(
+    checkout.disabled
+      ? 'Subscription pricing is not configured yet. Contact the FleetPro administrator.'
+      : ''
+  );
+}
+
 function showPasswordSetupScreen(message = '') {
   document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('subscription-screen').classList.add('hidden');
   document.getElementById('auth-screen').classList.remove('hidden');
   document.getElementById('auth-mode-toggle').classList.add('hidden');
   document.getElementById('auth-login-form').classList.add('hidden');
   document.getElementById('auth-driver-form').classList.add('hidden');
+  document.getElementById('auth-signup-form').classList.add('hidden');
   document.getElementById('auth-password-form').classList.remove('hidden');
   setPasswordMessage(message);
 }
@@ -282,6 +376,7 @@ function setPasswordMessage(message, isError = false) {
 
 function showFleetApp() {
   document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('subscription-screen').classList.add('hidden');
   document.getElementById('main-app').classList.remove('hidden');
   document.getElementById('owner-initials').textContent = DB.owner.initials;
   updateNavigationForRole();
@@ -349,7 +444,13 @@ function enableFleetTracking() {
 }
 
 function createEmptyFleetData(user) {
-  const ownerName = 'Fleet Owner';
+  const metadata = user.user_metadata || {};
+  const ownerName = typeof metadata.full_name === 'string' && metadata.full_name.trim()
+    ? metadata.full_name.trim()
+    : 'Fleet Owner';
+  const businessName = typeof metadata.business_name === 'string' && metadata.business_name.trim()
+    ? metadata.business_name.trim()
+    : 'My Fleet';
   const today = new Date();
   const monthlyData = Array.from({ length: 6 }, (_, index) => {
     const month = new Date(today.getFullYear(), today.getMonth() - 5 + index, 1);
@@ -363,7 +464,7 @@ function createEmptyFleetData(user) {
   return {
     owner: {
       name: ownerName,
-      business: 'My Fleet',
+      business: businessName,
       phone: 'Not provided',
       email: user.email || '',
       city: 'Not provided',
@@ -435,6 +536,22 @@ async function startFleetSession(user) {
     fleetRole = access.role;
     fleetDriverId = access.role === 'driver' ? access.driver_id : null;
     fleetOwnerId = access.owner_id;
+    const { data: subscription, error: subscriptionError } = await fleetSupabase
+      .from('owner_subscriptions')
+      .select('status, plan_interval, trial_ends_at, current_period_end')
+      .eq('owner_id', fleetOwnerId)
+      .maybeSingle();
+    if (subscriptionError) throw subscriptionError;
+    const { data: hasEntitlement, error: entitlementError } = await fleetSupabase.rpc(
+      'fleet_subscription_allows_access',
+      { p_owner_id: fleetOwnerId },
+    );
+    if (entitlementError) throw entitlementError;
+    if (!subscription || !hasEntitlement) {
+      showSubscriptionScreen(subscription || { status: 'incomplete' });
+      return;
+    }
+
     if (isFleetAdmin()) {
       if (access.owner_id !== user.id || access.driver_id) {
         throw new Error('The administrator account is not linked to its own fleet.');
@@ -487,10 +604,94 @@ async function signIn(event) {
 
     await startFleetSession(data.user);
   } catch (error) {
-    setAuthMessage(`Sign-in failed: ${error.message}`, true);
+    setAuthMessage(formatFleetSignInError(error), true);
   } finally {
     button.disabled = false;
   }
+}
+
+async function signUpOwner(event) {
+  event.preventDefault();
+  const button = document.getElementById('auth-signup-submit');
+  const name = document.getElementById('auth-signup-name').value.trim();
+  const business = document.getElementById('auth-signup-business').value.trim();
+  const email = document.getElementById('auth-signup-email').value.trim();
+  const password = document.getElementById('auth-signup-password').value;
+  const confirmation = document.getElementById('auth-signup-confirm-password').value;
+  if (!name || !business) {
+    setSignupMessage('Enter your name and business name.', true);
+    return;
+  }
+  if (password !== confirmation) {
+    setSignupMessage('Passwords do not match.', true);
+    document.getElementById('auth-signup-confirm-password').focus();
+    return;
+  }
+  button.disabled = true;
+  setSignupMessage('Creating your business account…');
+
+  try {
+    const { data, error } = await fleetSupabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          fleetpro_account_type: 'owner',
+          full_name: name,
+          business_name: business,
+        },
+        emailRedirectTo: window.location.origin + window.location.pathname,
+      },
+    });
+    if (error) throw error;
+    if (data.session && data.user) {
+      await startFleetSession(data.user);
+    } else {
+      setSignupMessage('Account created. Check your email to confirm your address, then sign in.');
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Account creation failed.';
+    if (/signups? (?:are )?not allowed|signups? (?:are )?disabled/i.test(message)) {
+      setSignupMessage(
+        'Owner sign-up is disabled in this Supabase project. Enable “Allow new users to sign up” under Authentication → Settings, then try again.',
+        true,
+      );
+    } else {
+      setSignupMessage(`Could not create your account: ${message}`, true);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function startSubscriptionCheckout() {
+  const button = document.getElementById('subscription-checkout');
+  const interval = document.getElementById('subscription-interval').value;
+  button.disabled = true;
+  setSubscriptionMessage('Preparing secure Razorpay checkout…');
+  try {
+    const { data, error } = await fleetSupabase.functions.invoke('create-subscription', {
+      body: { interval },
+    });
+    if (error) throw error;
+    if (!data || typeof data.checkoutUrl !== 'string' ||
+        !data.checkoutUrl.startsWith('https://')) {
+      throw new Error(data?.error || 'The payment provider did not return a valid checkout link.');
+    }
+    window.location.assign(data.checkoutUrl);
+  } catch (error) {
+    setSubscriptionMessage(`Could not start checkout: ${error.message}`, true);
+    button.disabled = false;
+  }
+}
+
+async function refreshFleetSubscription() {
+  if (!fleetUser) {
+    setSubscriptionMessage('Your sign-in session has expired. Sign in again.', true);
+    return;
+  }
+  setSubscriptionMessage('Checking subscription status…');
+  await startFleetSession(fleetUser);
 }
 
 function normalizeFleetPhone(value) {
@@ -530,7 +731,7 @@ async function signInDriver(event) {
     if (!data.user) throw new Error('Sign-in succeeded but no account was returned.');
     await startFleetSession(data.user);
   } catch (error) {
-    setDriverAuthMessage(`Sign-in failed: ${error.message}`, true);
+    setDriverAuthMessage(formatFleetSignInError(error), true);
   } finally {
     button.disabled = false;
   }
@@ -811,7 +1012,10 @@ async function initializeFleetApp() {
 
   const { data, error } = await fleetSupabase.auth.getSession();
   if (error) {
-    showAuthScreen(`Could not check your session: ${error.message}`);
+    const message = /failed to fetch|networkerror|network request failed|load failed/i.test(error.message || '')
+      ? 'Could not reach the Supabase project. Check your internet connection and confirm that the Project URL and publishable key in js/backend-config.js belong to an active project.'
+      : `Could not check your session: ${error.message}`;
+    showAuthScreen(message);
     return;
   }
 

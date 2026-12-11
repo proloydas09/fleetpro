@@ -135,7 +135,49 @@
             Forgot or reset password?
           </button>
           <div class="auth-divider"><span>OR</span></div>
-          <p class="auth-footnote"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>Accounts are provisioned by the administrator.<br />Public registration is disabled.</span></p>
+          <p class="auth-footnote"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>Fleet owners can start a 14-day free trial.<br />Drivers are invited by their fleet owner.</span></p>
+          <button class="auth-link" type="button" onclick="showOwnerSignup()">Create a business account</button>
+        </form>
+
+        <form id="auth-signup-form" class="auth-card hidden" onsubmit="signUpOwner(event)">
+          <div class="auth-brand-mark" aria-hidden="true"><svg viewBox="0 0 100 52" fill="none"><path d="M5 38 38 29 17 27l33-8-17-2 23-8v29h34l-8-11-8-5H56V4h20l17 19 5 15H5Z" fill="currentColor"/><path d="M64 12h10l10 11H64z" fill="#78c8ff"/><circle cx="78" cy="42" r="5" fill="#0a1d3d" stroke="currentColor" stroke-width="3"/></svg></div>
+          <h1>Create your <span>Fleet</span><strong>Pro</strong> account</h1>
+          <p class="auth-subtitle">Start your 14-day free trial. No payment details required today.</p>
+          <div class="form-group auth-field">
+            <label class="form-label" for="auth-signup-name">Your name</label>
+            <input class="form-input" id="auth-signup-name" name="name" autocomplete="name" maxlength="100" required />
+          </div>
+          <div class="form-group auth-field">
+            <label class="form-label" for="auth-signup-business">Business name</label>
+            <input class="form-input" id="auth-signup-business" name="business" autocomplete="organization" maxlength="120" required />
+          </div>
+          <div class="form-group auth-field">
+            <label class="form-label" for="auth-signup-email">Email address</label>
+            <input class="form-input" id="auth-signup-email" name="email" type="email" autocomplete="email" required />
+          </div>
+          <div class="form-group auth-field">
+            <label class="form-label" for="auth-signup-password">Password</label>
+            <div class="auth-password-wrap">
+              <input class="form-input" id="auth-signup-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
+              <button class="auth-password-toggle" type="button" aria-label="Show password" onclick="toggleAuthPasswordVisibility('auth-signup-password', this)">
+                <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7s-3.6 7-10 7a10.7 10.7 0 0 1-3.4-.6M6.2 6.3C3.5 8.1 2 12 2 12s3.6 7 10 7"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="form-group auth-field">
+            <label class="form-label" for="auth-signup-confirm-password">Confirm password</label>
+            <div class="auth-password-wrap">
+              <input class="form-input" id="auth-signup-confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="8" required />
+              <button class="auth-password-toggle" type="button" aria-label="Show password" onclick="toggleAuthPasswordVisibility('auth-signup-confirm-password', this)">
+                <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7s-3.6 7-10 7a10.7 10.7 0 0 1-3.4-.6M6.2 6.3C3.5 8.1 2 12 2 12s3.6 7 10 7"/></svg>
+              </button>
+            </div>
+          </div>
+          <p id="auth-signup-message" class="auth-message" role="status" aria-live="polite"></p>
+          <button id="auth-signup-submit" class="btn btn-primary btn-full auth-submit" type="submit">Create account</button>
+          <button class="auth-link" type="button" onclick="showAuthScreen()">Back to sign in</button>
         </form>
 
         <form id="auth-driver-form" class="auth-card hidden" onsubmit="signInDriver(event)">
@@ -176,6 +218,28 @@
           <p id="auth-password-message" class="auth-message" role="status" aria-live="polite"></p>
           <button id="auth-password-submit" class="btn btn-primary btn-full auth-submit" type="submit">Save password</button>
         </form>
+      </div>
+    </section>
+
+    <section id="subscription-screen" class="auth-screen hidden" aria-labelledby="subscription-title">
+      <div class="auth-panel">
+        <div class="auth-card">
+          <div class="auth-brand-mark" aria-hidden="true">FleetPro</div>
+          <h1 id="subscription-title">Your fleet subscription</h1>
+          <p id="subscription-status" class="auth-subtitle"></p>
+          <p id="subscription-details" class="auth-footnote"></p>
+          <div class="form-group auth-field">
+            <label class="form-label" for="subscription-interval">Billing interval</label>
+            <select class="form-input" id="subscription-interval">
+              <option value="monthly">Monthly — price to be configured</option>
+              <option value="annual">Annual — price to be configured</option>
+            </select>
+          </div>
+          <p id="subscription-message" class="auth-message" role="status" aria-live="polite"></p>
+          <button id="subscription-checkout" class="btn btn-primary btn-full auth-submit" type="button" onclick="startSubscriptionCheckout()">Continue to secure checkout</button>
+          <button class="auth-link" type="button" onclick="refreshFleetSubscription()">I’ve completed payment — refresh status</button>
+          <button class="auth-link" type="button" onclick="signOutFleet()">Sign out</button>
+        </div>
       </div>
     </section>
 
@@ -257,8 +321,8 @@
   <script src="js/utils.js"></script>
   <script src="js/charts.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/backend-config.js?v=20261110c"></script>
-  <script src="js/backend.js?v=20261112e"></script>
+  <script src="js/backend-config.js?v=20261204a"></script>
+  <script src="js/backend.js?v=20261204a"></script>
   <script src="js/pages/dashboard.js?v=20261112a"></script>
   <script src="js/pages/fleet.js?v=20261104b"></script>
   <script src="js/pages/drivers.js?v=20261112c"></script>

@@ -1,18 +1,37 @@
 # FleetPro deployment
 
-FleetPro is a static web app. Supabase provides Admin email/password authentication, Driver phone/password authentication, private fleet data, and private storage for customer Aadhaar uploads. Admins manage the fleet; Drivers are restricted to their assigned car, trips, and expenses. GitHub Pages hosts the frontend. The browser uses only the Supabase publishable key; the service-role key is used only by the `invite-driver` Edge Function.
+FleetPro is a multi-tenant SaaS for independent fleet businesses. Each owner gets an isolated fleet workspace, a 14-day trial, and monthly or annual Razorpay subscriptions. Supabase provides owner email/password authentication, Driver phone/password authentication, private fleet data, and private storage for customer Aadhaar uploads. The browser uses only the Supabase publishable key; service-role and Razorpay secrets stay in Supabase Edge Functions.
 
 ## 1. Configure Supabase
 
 1. Create a Supabase project and keep its database password private.
-2. In **SQL Editor**, run [`database/setup.sql`](./database/setup.sql), then [`database/role-based-access.sql`](./database/role-based-access.sql). The role migration is required for new and existing installations. It grants the `service_role` only the fleet-table permissions required by the Driver account Edge Function; client roles cannot write role mappings.
-3. Run [`database/driver-location.sql`](./database/driver-location.sql) after the role migration to enable secure Driver location sharing.
+2. In **SQL Editor**, run [`database/setup.sql`](./database/setup.sql), then [`database/role-based-access.sql`](./database/role-based-access.sql). On an existing installation, rerun the updated role migration: it creates owner subscriptions, starts trials for new self-service owner registrations, marks existing owners as requiring a subscription, and enforces entitlement in database policies and Driver operations.
+3. Run or rerun [`database/driver-location.sql`](./database/driver-location.sql) after the role migration to enable secure Driver location sharing and apply subscription enforcement to location access.
 4. If an existing installation has not configured customer Aadhaar uploads, run [`database/trip-customer-aadhaar.sql`](./database/trip-customer-aadhaar.sql) after the role migration.
 5. Keep the **Email** auth provider enabled. Driver accounts use password authentication and an internal, non-deliverable email alias derived from the phone number; the Driver enters only their phone number and password. Phone/SMS authentication and an SMS provider are not required.
-6. In **Authentication** settings, disable public sign-ups. Driver accounts are provisioned by an Admin-only Edge Function; the sign-in flow does not create uninvited accounts.
-7. Copy the Supabase **Project URL** and **publishable key** into `url` and `anonKey` in [`js/backend-config.js`](./js/backend-config.js). These browser values are public. Never put a `service_role` secret in frontend code or commit it to the repository.
+6. In **Authentication → Settings**, enable public sign-ups for fleet owners. Add the local and deployed FleetPro URLs to the redirect allowlist. Email confirmation is recommended; owner access and the 14-day trial are created by the protected database trigger. Drivers still cannot self-register.
+7. Copy the Supabase **Project URL** and **publishable key** into `url` and `anonKey` in [`js/backend-config.js`](./js/backend-config.js). Set `monthlyPricePaise` and `annualPricePaise` to the corresponding public plan amounts in paise (for example, ₹999 is `99900`). Keep Razorpay secrets out of frontend code and Git.
 
-## 2. Provision the initial Admin
+## 2. Configure Razorpay plans and deploy billing functions
+
+1. In Razorpay, create one monthly and one annual recurring plan. Copy each Plan ID and make sure its amount matches the public prices in `js/backend-config.js`.
+2. Set server-only function secrets from the repository root:
+
+   ```sh
+   supabase secrets set RAZORPAY_KEY_ID="your-key-id" RAZORPAY_KEY_SECRET="your-key-secret" RAZORPAY_WEBHOOK_SECRET="your-webhook-secret" RAZORPAY_PLAN_MONTHLY_ID="your-monthly-plan-id" RAZORPAY_PLAN_ANNUAL_ID="your-annual-plan-id"
+   ```
+
+3. Configure the Razorpay webhook URL as `https://<project-ref>.supabase.co/functions/v1/razorpay-webhook`. Subscribe to `subscription.authenticated`, `subscription.pending`, `subscription.activated`, `subscription.charged`, `subscription.resumed`, `subscription.halted`, `subscription.paused`, `subscription.cancelled`, `subscription.completed`, `subscription.expired`, and `payment.failed`. Use the same webhook secret in Supabase.
+4. Deploy the billing functions:
+
+   ```sh
+   supabase functions deploy create-subscription
+   supabase functions deploy razorpay-webhook --no-verify-jwt
+   ```
+
+Razorpay webhooks are signature-verified before they can change subscription state. The browser never decides whether a payment succeeded. Do not deploy paid checkout until both plan IDs, matching prices, and Razorpay secrets are configured.
+
+## 3. Existing Admin account (optional)
 
 1. In Supabase **Authentication → Users**, invite or create the initial Admin account using their email.
 2. Find the Admin's auth UUID:
@@ -30,9 +49,17 @@ FleetPro is a static web app. Supabase provides Admin email/password authenticat
    set owner_id = excluded.owner_id, role = 'admin', driver_id = null;
    ```
 
-The initial Admin signs in through the Admin tab using email/password. A first sign-in initializes an empty fleet row with six zeroed chart months.
+   Ensure the manually provisioned owner also has a subscription record:
 
-## 3. Deploy the Driver invitation function
+   ```sql
+   insert into public.owner_subscriptions (owner_id, status)
+   values ('<ADMIN_AUTH_USER_UUID>', 'incomplete')
+   on conflict (owner_id) do nothing;
+   ```
+
+Existing Admin accounts are marked as requiring a subscription by the role migration. Their fleet data is retained but inaccessible until Razorpay confirms an active subscription. New owners should use **Create a business account** instead; the database creates their owner role and trial automatically.
+
+## 4. Deploy the Driver invitation function
 
 The Admin-only `invite-driver` Supabase Edge Function creates a Driver password account, assigns its protected `fleet_access` mapping, and supports Admin password resets. It verifies the Admin session and fleet ownership, and keeps its service-role credential on the server.
 
@@ -46,7 +73,7 @@ supabase functions deploy invite-driver
 
 Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to the deployed function. Do not copy these server credentials into `js/backend-config.js`.
 
-## 4. Invite a Driver from FleetPro
+## 5. Invite a Driver from FleetPro
 
 1. Sign in as Admin, open **Drivers**, and add the Driver using the phone number they will use to log in.
 2. Assign the Driver to an active car and ensure the car is assigned back to that Driver.
@@ -57,7 +84,7 @@ Ten-digit Indian mobile numbers are treated as `+91`; other numbers should be en
 
 Drivers receive only their assigned car, their own trips, and their own expenses. After sign-in, the browser asks Drivers for location permission and shares their location while they remain signed in; a role-checked database function writes the location, and only the Driver's fleet Admin can read it. Admins see the latest location and its timestamp on the Dashboard's current trips and on Driver profiles. Location sharing requires HTTPS (or localhost) and an explicit browser/device permission. Browser geolocation runs only while the app is open; it is not background tracking after closing the app or signing out. Driver trips update fleet earnings; Driver expenses are submitted as pending for Admin review. The Edge Function must be deployed before Admins can create Driver accounts or set/reset passwords.
 
-## 5. Deploy to GitHub Pages
+## 6. Deploy to GitHub Pages
 
 1. Push the repository, including `js/backend-config.js` with the public Supabase URL and publishable key, to GitHub. Never commit a service-role key or database password.
 2. In repository **Settings → Pages**, choose **GitHub Actions** as the deployment source.
@@ -69,4 +96,4 @@ The included `_headers` file can be used by compatible static hosts such as Clou
 
 ## Local/demo mode
 
-If Supabase configuration is blank or the Supabase client CDN is unavailable, the app explicitly runs in demo mode with sample data. Demo mode is an Admin-only preview; changes are not saved. Role-based sign-in requires Supabase, the `fleet_access` migration, and the deployed `invite-driver` function. Serve the repository over HTTP rather than opening `index.html` directly.
+If Supabase configuration is blank or the Supabase client CDN is unavailable, the app explicitly runs in demo mode with sample data. Demo mode is an Admin-only preview; changes are not saved. SaaS signup and role-based access require the updated role migration. Driver management requires the deployed `invite-driver` function; paid checkout requires both billing functions and Razorpay configuration. Serve the repository over HTTP rather than opening `index.html` directly.

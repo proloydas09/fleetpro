@@ -26,6 +26,7 @@ create policy "Admins can read trip customer Aadhaar files"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(auth.uid())
   );
 
 drop policy if exists "Owners can upload trip customer Aadhaar files" on storage.objects;
@@ -43,6 +44,7 @@ create policy "Admins can upload trip customer Aadhaar files"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(auth.uid())
   );
 
 drop policy if exists "Owners can delete trip customer Aadhaar files" on storage.objects;
@@ -60,4 +62,5 @@ create policy "Admins can delete trip customer Aadhaar files"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(auth.uid())
   );

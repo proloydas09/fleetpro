@@ -4,6 +4,22 @@
 
 const chartRegistry = new Map();
 
+function formatChartAxisValue(value, maxValue) {
+  const unit = maxValue >= 1000 ? 1000 : 1;
+  const tickStep = maxValue / 4 / unit;
+  let precision = 0;
+
+  while (
+    precision < 6
+    && Math.abs(tickStep * (10 ** precision) - Math.round(tickStep * (10 ** precision))) > 1e-8
+  ) {
+    precision++;
+  }
+
+  const scaledValue = Number((value / unit).toFixed(precision));
+  return `${scaledValue}${unit === 1000 && scaledValue !== 0 ? 'k' : ''}`;
+}
+
 window.addEventListener('fleetpro-theme-change', () => {
   chartRegistry.forEach(redraw => redraw());
 });
@@ -49,7 +65,7 @@ function drawBarChart(canvasId, labels, datasets, options = {}) {
     ctx.fillStyle = theme.getPropertyValue('--chart-label-color').trim();
     ctx.font = `${10 * dpr / dpr}px Inter`;
     ctx.textAlign = 'right';
-    ctx.fillText(val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val.toFixed(0), PAD.left - 6, y + 4);
+    ctx.fillText(formatChartAxisValue(val, maxVal), PAD.left - 6, y + 4);
   }
 
   const barGroupW = chartW / labels.length;
@@ -141,7 +157,7 @@ function drawLineChart(canvasId, labels, datasets, options = {}) {
     ctx.font = '10px Inter';
     ctx.textAlign = 'right';
     const v = (i / 4) * maxVal;
-    ctx.fillText(v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v.toFixed(0), PAD.left - 6, y + 4);
+    ctx.fillText(formatChartAxisValue(v, maxVal), PAD.left - 6, y + 4);
   }
 
   const stepX = chartW / (labels.length - 1 || 1);

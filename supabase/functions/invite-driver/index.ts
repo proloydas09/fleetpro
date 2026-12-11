@@ -83,6 +83,20 @@ Deno.serve(async request => {
     if (accessError) throw accessError;
     if (!access) return respond(403, { error: "Only a FleetPro Admin can manage Driver passwords." });
 
+    const { data: subscription, error: subscriptionError } = await adminClient
+      .from("owner_subscriptions")
+      .select("status, trial_ends_at")
+      .eq("owner_id", userData.user.id)
+      .maybeSingle();
+    if (subscriptionError) throw subscriptionError;
+    const trialIsActive = subscription !== null &&
+      ["trialing", "pending", "past_due"].includes(subscription.status) &&
+      typeof subscription.trial_ends_at === "string" &&
+      Date.parse(subscription.trial_ends_at) > Date.now();
+    if (!subscription || (subscription.status !== "active" && !trialIsActive)) {
+      return respond(403, { error: "An active FleetPro subscription or trial is required to manage Driver accounts." });
+    }
+
     let body: unknown;
     try {
       body = await request.json();

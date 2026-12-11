@@ -373,6 +373,7 @@ html, body {
     linear-gradient(145deg, #020b1e, #061b3d 58%, #03122c);
   color: #eef5ff;
 }
+#subscription-screen { padding-top: 40px; }
 .auth-hero {
   position: absolute;
   z-index: -1;

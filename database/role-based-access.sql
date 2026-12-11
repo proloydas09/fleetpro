@@ -9,6 +9,158 @@ create table if not exists public.fleet_access (
   )
 );
 
+create table if not exists public.owner_subscriptions (
+  owner_id uuid primary key references auth.users (id) on delete cascade,
+  status text not null check (status in ('trialing', 'active', 'pending', 'past_due', 'cancelled', 'expired', 'incomplete')),
+  plan_interval text check (plan_interval in ('monthly', 'annual')),
+  trial_started_at timestamptz,
+  trial_ends_at timestamptz,
+  current_period_end timestamptz,
+  razorpay_subscription_id text unique,
+  checkout_url text,
+  checkout_started_at timestamptz,
+  cancel_at_period_end boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.owner_subscriptions add column if not exists checkout_url text;
+alter table public.owner_subscriptions add column if not exists checkout_started_at timestamptz;
+
+alter table public.owner_subscriptions enable row level security;
+revoke all on public.owner_subscriptions from public, anon, authenticated;
+grant select (
+  owner_id,
+  status,
+  plan_interval,
+  trial_started_at,
+  trial_ends_at,
+  current_period_end,
+  cancel_at_period_end
+) on public.owner_subscriptions to authenticated;
+grant select, insert, update on public.owner_subscriptions to service_role;
+
+drop policy if exists "Fleet members can read their owner subscription" on public.owner_subscriptions;
+create policy "Fleet members can read their owner subscription"
+  on public.owner_subscriptions for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.fleet_access access
+      where access.user_id = auth.uid()
+        and access.owner_id = owner_subscriptions.owner_id
+    )
+  );
+
+create or replace function public.fleet_subscription_allows_access(p_owner_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.owner_subscriptions subscription
+    where subscription.owner_id = p_owner_id
+      and (
+        subscription.status = 'active'
+        or (
+          subscription.status in ('trialing', 'pending', 'past_due')
+          and subscription.trial_ends_at > pg_catalog.now()
+        )
+      )
+  )
+  and exists (
+    select 1
+    from public.fleet_access access
+    where access.user_id = auth.uid()
+      and access.owner_id = p_owner_id
+      and access.role in ('admin', 'driver')
+  );
+$$;
+
+revoke all on function public.fleet_subscription_allows_access(uuid) from public, anon;
+grant execute on function public.fleet_subscription_allows_access(uuid) to authenticated;
+
+create or replace function public.claim_owner_subscription_checkout(
+  p_owner_id uuid,
+  p_plan_interval text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_status text;
+  v_checkout_url text;
+  v_checkout_started_at timestamptz;
+begin
+  if p_plan_interval is null or p_plan_interval not in ('monthly', 'annual') then
+    raise exception 'Choose a valid subscription interval.';
+  end if;
+
+  select subscription.status, subscription.checkout_url, subscription.checkout_started_at
+    into v_status, v_checkout_url, v_checkout_started_at
+  from public.owner_subscriptions subscription
+  where subscription.owner_id = p_owner_id
+  for update;
+
+  if not found or v_status = 'active' or v_checkout_url is not null then
+    return false;
+  end if;
+  if v_checkout_started_at > pg_catalog.now() - interval '10 minutes' then
+    return false;
+  end if;
+
+  update public.owner_subscriptions
+  set status = 'pending',
+      plan_interval = p_plan_interval,
+      checkout_started_at = pg_catalog.now(),
+      updated_at = pg_catalog.now()
+  where owner_id = p_owner_id;
+
+  return true;
+end;
+$$;
+
+create or replace function public.release_owner_subscription_checkout(
+  p_owner_id uuid,
+  p_plan_interval text,
+  p_previous_status text,
+  p_previous_interval text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.owner_subscriptions
+  set status = p_previous_status,
+      plan_interval = p_previous_interval,
+      checkout_started_at = null,
+      updated_at = pg_catalog.now()
+  where owner_id = p_owner_id
+    and status = 'pending'
+    and plan_interval = p_plan_interval
+    and checkout_started_at is not null
+    and checkout_url is null;
+end;
+$$;
+
+revoke all on function public.claim_owner_subscription_checkout(uuid, text) from public, anon, authenticated;
+revoke all on function public.release_owner_subscription_checkout(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.claim_owner_subscription_checkout(uuid, text) to service_role;
+grant execute on function public.release_owner_subscription_checkout(uuid, text, text, text) to service_role;
+
+insert into public.owner_subscriptions (owner_id, status)
+select access.owner_id, 'incomplete'
+from public.fleet_access access
+where access.role = 'admin'
+on conflict (owner_id) do nothing;
+
 alter table public.fleet_access enable row level security;
 revoke all on public.fleet_access from public, anon, authenticated;
 grant select on public.fleet_access to authenticated;
@@ -36,6 +188,7 @@ create policy "Admins can read their fleet data"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(owner_id)
   );
 
 drop policy if exists "Owners can create their fleet data" on public.fleet_data;
@@ -52,6 +205,7 @@ create policy "Admins can create their fleet data"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(owner_id)
   );
 
 drop policy if exists "Owners can update their fleet data" on public.fleet_data;
@@ -68,6 +222,7 @@ create policy "Admins can update their fleet data"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(owner_id)
   )
   with check (
     auth.uid() = owner_id
@@ -78,6 +233,7 @@ create policy "Admins can update their fleet data"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(owner_id)
   );
 
 grant select, insert, update on public.fleet_data to authenticated;
@@ -125,6 +281,7 @@ create policy "Admins can read trip customer Aadhaar files"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(auth.uid())
   );
 
 create policy "Admins can upload trip customer Aadhaar files"
@@ -140,6 +297,7 @@ create policy "Admins can upload trip customer Aadhaar files"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(auth.uid())
   );
 
 create policy "Admins can delete trip customer Aadhaar files"
@@ -155,6 +313,7 @@ create policy "Admins can delete trip customer Aadhaar files"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(auth.uid())
   );
 
 create or replace function public.driver_fleet_context()
@@ -181,6 +340,10 @@ begin
 
   if not found then
     raise exception 'This account does not have an active driver role.';
+  end if;
+
+  if not public.fleet_subscription_allows_access(v_owner_id) then
+    raise exception 'The fleet subscription is inactive. Ask the fleet owner to renew it.';
   end if;
 
   select fleet.payload
@@ -335,6 +498,10 @@ begin
 
   if not found then
     raise exception 'This account does not have an active driver role.';
+  end if;
+
+  if not public.fleet_subscription_allows_access(v_owner_id) then
+    raise exception 'The fleet subscription is inactive. Ask the fleet owner to renew it.';
   end if;
 
   select fleet.payload
@@ -507,6 +674,10 @@ begin
     raise exception 'This account does not have an active driver role.';
   end if;
 
+  if not public.fleet_subscription_allows_access(v_owner_id) then
+    raise exception 'The fleet subscription is inactive. Ask the fleet owner to renew it.';
+  end if;
+
   select fleet.payload
     into v_payload
   from public.fleet_data fleet
@@ -621,3 +792,43 @@ revoke all on function public.driver_create_expense(jsonb) from public, anon;
 grant execute on function public.driver_fleet_context() to authenticated;
 grant execute on function public.driver_create_trip(jsonb) to authenticated;
 grant execute on function public.driver_create_expense(jsonb) to authenticated;
+
+create or replace function public.create_fleet_owner_account()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.raw_user_meta_data->>'fleetpro_account_type' is distinct from 'owner' then
+    return new;
+  end if;
+
+  insert into public.fleet_access (user_id, owner_id, role, driver_id)
+  values (new.id, new.id, 'admin', null)
+  on conflict (user_id) do nothing;
+
+  insert into public.owner_subscriptions (
+    owner_id,
+    status,
+    trial_started_at,
+    trial_ends_at
+  )
+  values (
+    new.id,
+    'trialing',
+    pg_catalog.now(),
+    pg_catalog.now() + interval '14 days'
+  )
+  on conflict (owner_id) do nothing;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.create_fleet_owner_account() from public, anon, authenticated;
+drop trigger if exists create_fleet_owner_account on auth.users;
+create trigger create_fleet_owner_account
+  after insert on auth.users
+  for each row
+  execute function public.create_fleet_owner_account();

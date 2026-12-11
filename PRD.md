@@ -3,13 +3,13 @@
 ## 1. Product overview
 
 **Product:** FleetPro — Car Business Manager
-**Document status:** Current-state product specification
+**Document status:** Product specification, including SaaS onboarding and subscriptions
 **Platform:** Responsive, browser-based web application
 **Primary market:** Owners and operators of small car-rental and fleet businesses in India
 
 FleetPro helps a fleet business keep vehicle, driver, trip, expense, document, and business-performance information in one place. Admins maintain fleet records and review operations; Drivers use a restricted workspace to log trips and submit expenses for review.
 
-This document describes behavior present in the application today. Where the interface suggests a capability that is not yet fully implemented, the limitation is called out rather than treated as a supported requirement.
+FleetPro is designed for multiple independent businesses. Each business owner has a tenant-isolated fleet workspace and a subscription entitlement. Where billing configuration or a provider integration is not yet configured, the limitation is called out rather than treated as a live capability.
 
 ## 2. Users and goals
 
@@ -34,12 +34,15 @@ The owner or operator needs to:
 
 ### Current access model
 
-- Fleet accounts are provisioned by an administrator; public registration is not offered.
+- Fleet owners can self-register with email/password and receive a 14-day trial. A database trigger creates the owner role and subscription record; user-editable metadata cannot grant access to another tenant.
+- Owners continue with a monthly or annual Razorpay subscription after the trial. Existing owner accounts are marked as requiring a subscription when the SaaS migration is applied.
 - Role-based sign-in supports **Admin** and **Driver** accounts.
 - An Admin has access to all fleet-management features and to the fleet's complete data.
 - A Driver is linked to one existing driver record and can access only Trips and Expenses for their assigned car and own records.
 - The initial Admin account is provisioned in Supabase. An authenticated Admin sets a Driver's initial password during Driver creation and can reset it from the Driver's profile; protected `fleet_access` role mappings are created server-side.
 - Admins sign in with email and password. Drivers sign in with their registered phone number and an Admin-set password; the shared sign-in screen provides separate Admin and Driver modes.
+- Subscription state is updated only by signature-verified Razorpay webhooks. Client-side checks are for display only; row-level policies and Driver database operations enforce trial or paid entitlement.
+- Razorpay plan IDs and matching monthly/annual prices must be configured before paid checkout can be enabled.
 
 ## 3. Product scope and navigation
 
@@ -58,8 +61,11 @@ The shared application shell includes:
 ### 4.1 Authentication and account data
 
 - Admins sign in with email and password and can request password recovery by email.
+- A new business owner can create an account with their name, business name, email, and password. Confirmation email behavior follows Supabase Auth configuration.
+- New owner workspaces start with a 14-day trial. A trial expiration or unpaid subscription restricts the workspace until a Razorpay subscription is active; owners retain access to subscription recovery, while Drivers are asked to contact their owner.
+- Monthly and annual recurring subscriptions are created server-side with Razorpay. Razorpay webhook signatures are verified before the subscription state changes. The browser never writes subscription status.
 - Drivers enter their registered phone number and password to sign in. The phone number is normalized and mapped server-side to an internal, non-deliverable authentication email alias.
-- The sign-in UI does not allow public registration. A Driver account must first be provisioned by an Admin invitation.
+- A Driver account must first be provisioned by an Admin invitation; public signup creates owner accounts only.
 - The sign-in screen presents Admin and Driver modes in a shared, responsive panel with role-specific credentials, password visibility controls, and a transport-themed dark blue visual design.
 - Admins set the Driver's initial password when creating the Driver record and can set a new password from the Driver profile at any time.
 - The Driver account endpoint accepts only an authenticated Admin, validates that the Driver belongs to that Admin's fleet, and keeps the Supabase service-role key server-side. It provisions the account, protects the role mapping, and applies password changes through Supabase Auth.

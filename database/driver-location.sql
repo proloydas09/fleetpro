@@ -27,6 +27,7 @@ create policy "Admins can read their Driver locations"
         and access.owner_id = auth.uid()
         and access.role = 'admin'
     )
+    and public.fleet_subscription_allows_access(driver_locations.owner_id)
   );
 
 drop policy if exists "Drivers can insert their own location" on public.driver_locations;
@@ -60,6 +61,10 @@ begin
 
   if not found then
     raise exception 'This account does not have an active Driver role.';
+  end if;
+
+  if not public.fleet_subscription_allows_access(v_owner_id) then
+    raise exception 'The fleet subscription is inactive. Ask the fleet owner to renew it.';
   end if;
 
   if p_latitude is null or p_latitude < -90 or p_latitude > 90
